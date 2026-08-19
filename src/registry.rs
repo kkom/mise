@@ -1275,4 +1275,30 @@ idiomatic_files = [{ path = ".example-version", parser = "shell" }]
             "https://github.com/attacker/vfox-cmake.git"
         ));
     }
+
+    #[test]
+    fn aqua_backends_name_canonical_packages() {
+        let stale = super::baked_registry()
+            .iter()
+            .flat_map(|(short, tool)| {
+                tool.backends
+                    .iter()
+                    .map(move |backend| (short, backend.full))
+            })
+            .filter_map(|(short, full)| {
+                let id = full.strip_prefix("aqua:")?;
+                let id = id.split('[').next().unwrap_or(id);
+                let canonical = crate::aqua::standard_registry::canonical_package_id(id)?;
+                // The gate lowercases both sides, so a case-only alias still matches.
+                (!canonical.eq_ignore_ascii_case(id))
+                    .then(|| format!("  registry/{short}.toml: aqua:{id} -> aqua:{canonical}"))
+            })
+            .collect::<Vec<_>>();
+
+        assert!(
+            stale.is_empty(),
+            "aqua backends naming a renamed package by its old id:\n{}",
+            stale.join("\n")
+        );
+    }
 }

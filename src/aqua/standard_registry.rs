@@ -43,6 +43,11 @@ fn baked_registry_file(package_id: &str) -> Option<&'static [u8]> {
         .copied()
 }
 
+/// The package id an alias resolves to, or `None` for anything else.
+pub fn canonical_package_id(package_id: &str) -> Option<&'static str> {
+    AQUA_STANDARD_REGISTRY_ALIASES.get(package_id).copied()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,6 +110,15 @@ mod tests {
         );
         assert_eq!(alias_package.repo_owner, canonical_package.repo_owner);
         assert_eq!(alias_package.repo_name, canonical_package.repo_name);
+    }
+
+    #[test]
+    fn test_canonical_package_id() {
+        assert_eq!(
+            canonical_package_id("Enter-tainer/typstyle"),
+            Some("typstyle-rs/typstyle")
+        );
+        assert_eq!(canonical_package_id("typstyle-rs/typstyle"), None);
     }
 
     #[test]
