@@ -1944,15 +1944,31 @@ impl AquaBackend {
 
     fn use_versions_host_for_github_metadata(&self, repo: &str) -> bool {
         let full = self.ba.full_without_opts();
-        if !backend_arg_matches_registry_backend(&self.ba) && shorts_for_full(&full).is_empty() {
+        // aqua-registry keeps a renamed repo's old id as an alias, so an id from an older config
+        // or lockfile and `repo` can be one package spelled two ways.
+        let canonical_full = Self::canonical_aqua_backend(&full);
+        if !backend_arg_matches_registry_backend(&self.ba)
+            && shorts_for_full(&full).is_empty()
+            && shorts_for_full(&canonical_full).is_empty()
+        {
             return false;
         }
-        let Some(aqua_id) = full.strip_prefix("aqua:") else {
+        let Some(aqua_id) = canonical_full.strip_prefix("aqua:") else {
             return false;
         };
         let aqua_id = aqua_id.to_ascii_lowercase();
         let repo = repo.to_ascii_lowercase();
         aqua_id == repo || aqua_id.starts_with(&format!("{repo}/"))
+    }
+
+    fn canonical_aqua_backend(full: &str) -> String {
+        let Some(aqua_id) = full.strip_prefix("aqua:") else {
+            return full.to_string();
+        };
+        match crate::aqua::standard_registry::canonical_package_id(aqua_id) {
+            Some(canonical) => format!("aqua:{canonical}"),
+            None => full.to_string(),
+        }
     }
 
     async fn get_github_release(&self, repo: &str, tag: &str) -> Result<github::GithubRelease> {
@@ -3662,6 +3678,18 @@ mod tests {
         assert!(
             !direct_backend.use_versions_host_for_github_metadata("aws/session-manager-plugin")
         );
+    }
+
+    #[test]
+    fn test_use_versions_host_for_github_metadata_resolves_renamed_aqua_ids() {
+        // A mise.toml or lockfile pinned before the typstyle repo moved still names it this way.
+        let renamed_backend = AquaBackend::from_arg(BackendArg::new(
+            "typstyle".to_string(),
+            Some("aqua:Enter-tainer/typstyle".to_string()),
+        ));
+        assert!(renamed_backend.use_versions_host_for_github_metadata("typstyle-rs/typstyle"));
+        // The id is resolved, `repo` is not.
+        assert!(!renamed_backend.use_versions_host_for_github_metadata("Enter-tainer/typstyle"));
     }
 
     #[test]
